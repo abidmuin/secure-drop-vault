@@ -35,6 +35,7 @@ const (
 	screenStore
 	screenRead
 	screenTamper
+	screenResult
 )
 
 // END_APPLICATION_STATE
@@ -48,6 +49,9 @@ type model struct {
 	// REGISTRATION INPUT
 	inputs     []textinput.Model
 	focusIndex int
+
+	// RESULT MESSAGE
+	resultMsg string
 }
 
 func initialModel() model {
@@ -108,11 +112,38 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case 5:
 					return m, tea.Quit
 				}
+			} else if m.screen == screenResult {
+				m.screen = screenMenu
 			} else if m.screen == screenRegister {
 				// FORM SUBMISSION
 				if m.focusIndex == len(m.inputs)-1 {
 					// TODO: REGISTRATION TRIGGER LOGIC
-					m.screen = screenMenu
+					username := m.inputs[0].Value()
+					// password := m.inputs[1].Value()
+					hashMode := m.inputs[2].Value()
+
+					salt, err := generateRandomBytes(16)
+
+					if err != nil {
+						m.resultMsg = "Error generating salt: " + err.Error()
+					} else {
+						vaultData := VaultData{
+							Username: username,
+							Salt:     salt, HashMode: hashMode,
+						}
+						if err := saveVault(vaultData); err != nil {
+							m.resultMsg = "Error saving vault: " + err.Error()
+						} else {
+							m.resultMsg = fmt.Sprintf("User Registered Successfully!\n\nGenerated Salt: %s\n\n(Press ENTER to return to menu)", salt)
+						}
+					}
+
+					m.screen = screenResult
+
+					m.inputs[0].SetValue("")
+					m.inputs[1].SetValue("")
+					m.inputs[2].SetValue("")
+					m.focusIndex = 0
 				} else {
 					m.focusIndex++
 				}
@@ -188,6 +219,8 @@ func (m model) View() string {
 		}
 
 		s += "\n(Press ESC to Cancel, ENTER to Submit)\n"
+	} else if m.screen == screenResult {
+		s += lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(1, 2).Foreground(lipgloss.Color("205")).Render(m.resultMsg) + "\n"
 	}
 
 	return s
