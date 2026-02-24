@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -131,7 +132,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 			// MENU NAVIGATION
 		case "enter", " ":
-			if m.screen == screenMenu {
+			switch m.screen {
+
+			case screenMenu:
 				switch m.cursor {
 				case 0:
 					m.screen = screenRegister
@@ -142,9 +145,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case 5:
 					return m, tea.Quit
 				}
-			} else if m.screen == screenResult {
+			case screenResult:
 				m.screen = screenMenu
-			} else if m.screen == screenRegister {
+
+			case screenRegister:
 				// FORM SUBMISSION
 				if m.focusIndex == len(m.inputs)-1 {
 					// TODO: REGISTRATION TRIGGER LOGIC
@@ -181,7 +185,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				} else {
 					m.focusIndex++
 				}
-			} else if m.screen == screenStore {
+			case screenStore:
 				if m.storeFocusIndex == len(m.storeInputs)-1 {
 					// STORE NOTE LOGIC
 					username := m.storeInputs[0].Value()
@@ -255,7 +259,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // HELPER: UPDATE INPUT FIELDS
 func (m *model) updateInputs(msg tea.Msg) tea.Cmd {
 	var cmds []tea.Cmd
-	if m.screen == screenRegister {
+
+	switch m.screen {
+	case screenRegister:
 		cmds := make([]tea.Cmd, len(m.inputs))
 
 		for i := range m.inputs {
@@ -274,7 +280,7 @@ func (m *model) updateInputs(msg tea.Msg) tea.Cmd {
 
 			m.inputs[i], cmds[i] = m.inputs[i].Update(msg)
 		}
-	} else if m.screen == screenStore {
+	case screenStore:
 		cmds = make([]tea.Cmd, len(m.storeInputs))
 
 		for i := range m.storeInputs {
@@ -299,43 +305,50 @@ func (m *model) updateInputs(msg tea.Msg) tea.Cmd {
 }
 
 func (m model) View() string {
-	s := "\n"
-	s += titleStyle.Render("CS6411 Assignment#1 - Secure Drop Vault") + "\n\n"
+	var b strings.Builder
 
-	// Render Menu
-	if m.screen == screenMenu {
+	b.WriteString("\n")
+	b.WriteString(titleStyle.Render("CS6411 Assignment#1 - Secure Drop Vault"))
+
+	// RENDER MENU
+	switch m.screen {
+
+	case screenMenu:
 		for i, choice := range m.choices {
 			cursor := " "
 			if m.cursor == i {
 				cursor = ">"
-				s += selectedItemStyle.Render(fmt.Sprintf("%s %s", cursor, choice)) + "\n"
+				b.WriteString(selectedItemStyle.Render(fmt.Sprintf("%s %s", cursor, choice)) + "\n")
 			} else {
-				s += itemStyle.Render(fmt.Sprintf("%s %s", cursor, choice)) + "\n"
+				b.WriteString(itemStyle.Render(fmt.Sprintf("%s %s", cursor, choice)) + "\n")
 			}
 		}
 
-		s += "\n(Press q to quit)\n"
-	} else if m.screen == screenRegister {
-		s += lipgloss.NewStyle().Bold(true).MarginBottom(1).Render("USER REGISTRATION") + "\n"
+		b.WriteString("\n(Press q to quit)\n")
+
+	case screenRegister:
+		b.WriteString(lipgloss.NewStyle().Bold(true).MarginBottom(1).Render("USER REGISTRATION") + "\n")
 
 		for i := range m.inputs {
-			s += m.inputs[i].View() + "\n"
+			b.WriteString(m.inputs[i].View() + "\n")
 		}
 
-		s += "\n(Press ESC to Cancel, ENTER to Submit)\n"
-	} else if m.screen == screenStore {
-		s += lipgloss.NewStyle().Bold(true).MarginBottom(1).Render("STORE ENCRYPT NOTE") + "\n"
+		b.WriteString("\n(Press ESC to Cancel, ENTER to Submit)\n")
+
+	case screenStore:
+		b.WriteString(lipgloss.NewStyle().Bold(true).MarginBottom(1).Render("STORE ENCRYPT NOTE") + "\n")
 
 		for i := range m.storeInputs {
-			s += m.storeInputs[i].View() + "\n"
+			b.WriteString(m.storeInputs[i].View() + "\n")
 		}
 
-		s += "\n(Press ESC to Cancel, ENTER to Submit)\n"
-	} else if m.screen == screenResult {
-		s += lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(1, 2).Foreground(lipgloss.Color("205")).Render(m.resultMsg) + "\n"
+		b.WriteString("\n(Press ESC to Cancel, ENTER to Submit)\n")
+
+	case screenResult:
+		b.WriteString(lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(1, 2).Foreground(lipgloss.Color("205")).Render(m.resultMsg) + "\n")
 	}
 
-	return s
+	return b.String()
 }
 
 // END_BUBBLE_TEA_MODEL
