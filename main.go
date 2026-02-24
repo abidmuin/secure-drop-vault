@@ -185,6 +185,20 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						}
 					}
 					m.screen = screenResult
+				case 4:
+					err := os.Remove("vault.json")
+
+					if err != nil {
+						if os.IsNotExist(err) {
+							m.resultMsg = "No User found to delete. The Vault is already empty."
+						} else {
+							m.resultMsg = "Error deleting user: " + err.Error()
+						}
+					} else {
+						m.resultMsg = "User and all vault data deleted successfully!\n\n(Press ENTER to return to menu)"
+					}
+
+					m.screen = screenResult
 				case 5:
 					return m, tea.Quit
 				}
