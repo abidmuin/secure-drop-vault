@@ -56,6 +56,10 @@ type model struct {
 	storeInputs     []textinput.Model
 	storeFocusIndex int
 
+	// READ NOTE INPUTS
+	readInputs     []textinput.Model
+	readFocusIndex int
+
 	// RESULT MESSAGE
 	resultMsg string
 }
@@ -105,10 +109,21 @@ func initialModel() model {
 	storeInputs[2].Prompt = "Note:"
 	// storeInputs[2].CharLimit = 6
 
+	// READ NOTE FORM
+	readInputs := make([]textinput.Model, 2)
+	readInputs[0] = textinput.New()
+	readInputs[0].Placeholder = "Please enter username"
+	readInputs[0].Prompt = "Username: "
+
+	readInputs[1] = textinput.New()
+	readInputs[1].Placeholder = "Please enter password"
+	readInputs[1].EchoMode = textinput.EchoPassword
+	readInputs[1].Prompt = "Password: "
+
 	return model{
 		screen:  screenMenu,
 		choices: []string{"Register User", "Store Note", "Read Note", "Tamper Data", "Delete User", "Exit"},
-		cursor:  0, inputs: inputs, focusIndex: 0, storeInputs: storeInputs, storeFocusIndex: 0,
+		cursor:  0, inputs: inputs, focusIndex: 0, storeInputs: storeInputs, storeFocusIndex: 0, readInputs: readInputs,
 	}
 }
 
@@ -119,8 +134,10 @@ func (m model) Init() tea.Cmd {
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+
 		switch msg.String() {
-		// Global Quit Keys
+
+		// GLOBAL QUIT KEYS
 		case "ctrl+c", "q":
 			if m.screen == screenMenu {
 				return m, tea.Quit
@@ -142,6 +159,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case 1:
 					m.screen = screenStore
 					m.storeInputs[0].Focus()
+				case 2:
+					m.screen = screenRead
+					m.readInputs[0].Focus()
 				case 5:
 					return m, tea.Quit
 				}
@@ -151,7 +171,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case screenRegister:
 				// FORM SUBMISSION
 				if m.focusIndex == len(m.inputs)-1 {
-					// TODO: REGISTRATION TRIGGER LOGIC
+					// REGISTRATION TRIGGER LOGIC
 					username := m.inputs[0].Value()
 					// password := m.inputs[1].Value()
 					hashMode := m.inputs[2].Value()
@@ -230,6 +250,54 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				} else {
 					m.storeFocusIndex++
 				}
+
+			case screenRead:
+				if m.readFocusIndex == len(m.readInputs)-1 {
+					// READ NOTE LOGIC
+					username := m.readInputs[0].Value()
+					password := m.readInputs[1].Value()
+
+					vaultData, err := loadVault()
+
+					if err != nil || vaultData.Username != username {
+						m.resultMsg = "Error: User not found or vault if empty."
+					} else if vaultData.Ciphertext == "" {
+						m.resultMsg = "Error: No note stored in vault yet."
+					} else {
+						// INTEGRITY CHECK
+						calculatedHash := computeIntegrityHash(vaultData.IV, vaultData.Ciphertext, vaultData.HashMode)
+
+						if calculatedHash != vaultData.IntegrityHash {
+							// HASH MISMATCH, TAMPERING DETECTED
+							m.resultMsg = "INTEGRITY CHECK FAILED!\nStored Hash: " + vaultData.IntegrityHash + "\nCalculated: " + calculatedHash + "\n\nThe vault data has been tampered with or corrupted!"
+						} else {
+							// DERIVE KEY
+							key, err := deriveKey(password, vaultData.Salt, vaultData.HashMode)
+
+							if err != nil {
+								m.resultMsg = "Error deriving key: " + err.Error()
+							} else {
+
+								// DECRYPT
+								plaintext, err := decryptNote(key, vaultData.IV, vaultData.Ciphertext)
+
+								if err != nil {
+									m.resultMsg = "Decryption failed! Incorrect password or corrupted data.\nError: " + err.Error()
+								} else {
+									m.resultMsg = fmt.Sprintf("Integrity Check: PASSED!\n\nSECRET NOTE: \n%s\n\n(Press ENTER to return to menu)", plaintext)
+								}
+							}
+						}
+					}
+
+					m.screen = screenResult
+					m.readInputs[0].SetValue("")
+					m.readInputs[1].SetValue("")
+					m.readInputs[2].SetValue("")
+					m.readFocusIndex = 0
+				} else {
+					m.readFocusIndex++
+				}
 			}
 
 		case "up", "k":
@@ -239,6 +307,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.focusIndex--
 			} else if m.screen == screenStore && m.storeFocusIndex > 0 {
 				m.storeFocusIndex--
+			} else if m.screen == screenRead && m.readFocusIndex > 0 {
+				m.readFocusIndex--
 			}
 
 		case "down", "j":
@@ -248,6 +318,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.focusIndex++
 			} else if m.screen == screenStore && m.storeFocusIndex < len(m.storeInputs)-1 {
 				m.storeFocusIndex++
+			} else if m.screen == screenRead && m.readFocusIndex < len(m.readInputs)-1 {
+				m.readFocusIndex++
 			}
 		}
 	}
@@ -299,6 +371,25 @@ func (m *model) updateInputs(msg tea.Msg) tea.Cmd {
 
 			m.storeInputs[i], cmds[i] = m.storeInputs[i].Update(msg)
 		}
+	case screenRead:
+		cmds = make([]tea.Cmd, len(m.readInputs))
+
+		for i := range m.readInputs {
+			m.readInputs[i].Cursor.Style = noStyle
+
+			if i == m.readFocusIndex {
+				m.readInputs[i].Cursor.Style = focusedStyle
+				m.readInputs[i].TextStyle = focusedStyle
+				m.readInputs[i].PromptStyle = focusedStyle
+				m.readInputs[i].Focus()
+			} else {
+				m.readInputs[i].Blur()
+				m.readInputs[i].TextStyle = noStyle
+				m.readInputs[i].PromptStyle = noStyle
+			}
+
+			m.readInputs[i], cmds[i] = m.readInputs[i].Update(msg)
+		}
 	}
 
 	return tea.Batch(cmds...)
@@ -308,7 +399,7 @@ func (m model) View() string {
 	var b strings.Builder
 
 	b.WriteString("\n")
-	b.WriteString(titleStyle.Render("CS6411 Assignment#1 - Secure Drop Vault"))
+	b.WriteString(titleStyle.Render("CS6413 Assignment#1 - Secure Drop Vault") + "\n")
 
 	// RENDER MENU
 	switch m.screen {
@@ -340,6 +431,15 @@ func (m model) View() string {
 
 		for i := range m.storeInputs {
 			b.WriteString(m.storeInputs[i].View() + "\n")
+		}
+
+		b.WriteString("\n(Press ESC to Cancel, ENTER to Submit)\n")
+
+	case screenRead:
+		b.WriteString(lipgloss.NewStyle().Bold(true).MarginBottom(1).Render("READ SECURE NOTE") + "\n")
+
+		for i := range m.readInputs {
+			b.WriteString((m.readInputs[i].View() + "\n"))
 		}
 
 		b.WriteString("\n(Press ESC to Cancel, ENTER to Submit)\n")

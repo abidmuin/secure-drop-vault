@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 )
 
 func generateRandomBytes(size int) (string, error) {
@@ -50,6 +51,28 @@ func pkcs7pad(data []byte, blockSize int) []byte {
 	return append(data, padtext...)
 }
 
+func pkcs7Unpad(data []byte) ([]byte, error) {
+	length := len(data)
+
+	if length == 0 {
+		return nil, errors.New("padding error: empty data")
+	}
+
+	padLen := int(data[length-1])
+
+	if padLen > length || padLen == 0 {
+		return nil, errors.New("padding error: invalid padding size")
+	}
+
+	for _, v := range data[length-padLen:] {
+		if int(v) != padLen {
+			return nil, errors.New("padding error: invalid padding bytes")
+		}
+	}
+
+	return data[:length-padLen], nil
+}
+
 func encryptNote(key []byte, plaintext string) (string, string, error) {
 	block, err := aes.NewCipher(key)
 
@@ -70,6 +93,42 @@ func encryptNote(key []byte, plaintext string) (string, string, error) {
 	mode.CryptBlocks(ciphertext, paddedData)
 
 	return base64.StdEncoding.EncodeToString(iv), base64.StdEncoding.EncodeToString(ciphertext), nil
+}
+
+func decryptNote(key []byte, ivBase64 string, ciphertextBase64 string) (string, error) {
+	iv, err := base64.StdEncoding.DecodeString(ivBase64)
+
+	if err != nil {
+		return "", err
+	}
+
+	ciphertext, err := base64.StdEncoding.DecodeString(ciphertextBase64)
+
+	if err != nil {
+		return "", err
+	}
+
+	block, err := aes.NewCipher(key)
+
+	if err != nil {
+		return "", err
+	}
+
+	if len(ciphertext)%aes.BlockSize != 0 {
+		return "", errors.New("ciphertext is not a multiple of the block size")
+	}
+
+	mode := cipher.NewCBCDecrypter(block, iv)
+	plaintextPadded := make([]byte, len(ciphertext))
+	mode.CryptBlocks(plaintextPadded, ciphertext)
+
+	plaintext, err := pkcs7Unpad(plaintextPadded)
+
+	if err != nil {
+		return "", err
+	}
+
+	return string(plaintext), nil
 }
 
 func computeIntegrityHash(ivBase64, ciphertextBase64, hashMode string) string {
