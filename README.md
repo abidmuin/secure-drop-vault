@@ -7,7 +7,7 @@
 
 ## 1. System Architecture
 
-The application is built in Go using the **Bubble Tea** framework, which implements the **Elm Architecture** (Model-View-Update).
+The application is built in [Go](https://github.com/golang/go "Golang") using the **Bubble Tea** framework, which implements the **Elm Architecture** (Model-View-Update).
 
 - **Model:** Holds the application state (current screen, cursor position, form inputs, loaded vault data).
 - **View:** Renders the TUI (Terminal User Interface) based on the current state using `lipgloss` for styling.
