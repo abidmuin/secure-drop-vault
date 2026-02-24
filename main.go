@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"fmt"
 	"os"
 
@@ -50,38 +51,63 @@ type model struct {
 	inputs     []textinput.Model
 	focusIndex int
 
+	// STORE NOTE INPUTS
+	storeInputs     []textinput.Model
+	storeFocusIndex int
+
 	// RESULT MESSAGE
 	resultMsg string
 }
 
 func initialModel() model {
-	// INITIALIZATION
+	// REGISTRATION FORM
+	// USERNAME
 	inputs := make([]textinput.Model, 3)
-
-	// 1. USERNAME
 	inputs[0] = textinput.New()
 	inputs[0].Placeholder = "Please enter username"
 	inputs[0].Focus()
 	inputs[0].Prompt = "Username: "
 	inputs[0].CharLimit = 20
 
-	// 2. PASSWORD
+	// PASSWORD
 	inputs[1] = textinput.New()
 	inputs[1].Placeholder = "Please enter password"
 	inputs[1].EchoMode = textinput.EchoPassword
 	inputs[1].Prompt = "Password: "
 	inputs[1].CharLimit = 20
 
-	// 1. HASH MODE
+	// HASH MODE
 	inputs[2] = textinput.New()
 	inputs[2].Placeholder = "SHA256"
 	inputs[2].Prompt = "Hash Mode (SHA256): "
 	inputs[2].CharLimit = 6
 
+	// STORE NOTE FORM
+	// USERNAME
+	storeInputs := make([]textinput.Model, 3)
+	storeInputs[0] = textinput.New()
+	storeInputs[0].Placeholder = "Please enter username"
+	// storeInputs[0].Focus()
+	storeInputs[0].Prompt = "Username: "
+	// storeInputs[0].CharLimit = 20
+
+	// PASSWORD
+	storeInputs[1] = textinput.New()
+	storeInputs[1].Placeholder = "Please enter password"
+	storeInputs[1].EchoMode = textinput.EchoPassword
+	storeInputs[1].Prompt = "Password: "
+	// storeInputs[1].CharLimit = 20
+
+	// SECRET NOTE
+	storeInputs[2] = textinput.New()
+	storeInputs[2].Placeholder = "Type your secret note here"
+	storeInputs[2].Prompt = "Note:"
+	// storeInputs[2].CharLimit = 6
+
 	return model{
 		screen:  screenMenu,
 		choices: []string{"Register User", "Store Note", "Read Note", "Tamper Data", "Delete User", "Exit"},
-		cursor:  0, inputs: inputs, focusIndex: 0,
+		cursor:  0, inputs: inputs, focusIndex: 0, storeInputs: storeInputs, storeFocusIndex: 0,
 	}
 }
 
@@ -109,6 +135,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				switch m.cursor {
 				case 0:
 					m.screen = screenRegister
+					m.inputs[0].Focus()
+				case 1:
+					m.screen = screenStore
+					m.storeInputs[0].Focus()
 				case 5:
 					return m, tea.Quit
 				}
@@ -121,6 +151,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					username := m.inputs[0].Value()
 					// password := m.inputs[1].Value()
 					hashMode := m.inputs[2].Value()
+
+					if hashMode == "" {
+						hashMode = "SHA256"
+					}
 
 					salt, err := generateRandomBytes(16)
 
@@ -147,6 +181,51 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				} else {
 					m.focusIndex++
 				}
+			} else if m.screen == screenStore {
+				if m.storeFocusIndex == len(m.storeInputs)-1 {
+					// STORE NOTE LOGIC
+					username := m.storeInputs[0].Value()
+					password := m.storeInputs[1].Value()
+					note := m.storeInputs[2].Value()
+
+					vaultData, err := loadVault()
+
+					if err != nil || vaultData.Username != username {
+						m.resultMsg = "Error: User not found or vault is empty."
+					} else {
+						// DERIVE KEY
+						key, err := deriveKey(password, vaultData.Salt, vaultData.HashMode)
+						if err != nil {
+							m.resultMsg = "Error deriving key: " + err.Error()
+						} else {
+							// ENCRYPT NOTE
+							iv, ciphertext, err := encryptNote(key, note)
+
+							if err != nil {
+								m.resultMsg = "Error encrypting note: " + err.Error()
+							} else {
+								// COMPUTE INTEGRITY HASH
+								integrityHash := computeIntegrityHash(iv, ciphertext, vaultData.HashMode)
+
+								// SAVE TO VAULT
+								vaultData.IV = iv
+								vaultData.Ciphertext = ciphertext
+								vaultData.IntegrityHash = integrityHash
+								saveVault(vaultData)
+								// BUILD RESULT MESSAGE
+								keyHex := hex.EncodeToString(key)[:32]
+								m.resultMsg = fmt.Sprintf("Encrypted and stored.\n\n[DEBUG INFO]\nDerived Key (first 16 bytes): %s\n(What is Derived Key? A fixed-length cryptographic key created from the human password and salt.)\n\nIV: %s\n(What is IV? A random value used to randomize encryption outputs.)\n\nCiphertext: %s\n\n(Press ENTER to return to menu)", keyHex, iv, ciphertext)
+							}
+						}
+					}
+					m.screen = screenResult
+					m.storeInputs[0].SetValue("")
+					m.storeInputs[1].SetValue("")
+					m.storeInputs[2].SetValue("")
+					m.storeFocusIndex = 0
+				} else {
+					m.storeFocusIndex++
+				}
 			}
 
 		case "up", "k":
@@ -154,6 +233,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor--
 			} else if m.screen == screenRegister && m.focusIndex > 0 {
 				m.focusIndex--
+			} else if m.screen == screenStore && m.storeFocusIndex > 0 {
+				m.storeFocusIndex--
 			}
 
 		case "down", "j":
@@ -161,6 +242,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor++
 			} else if m.screen == screenRegister && m.focusIndex < len(m.inputs)-1 {
 				m.focusIndex++
+			} else if m.screen == screenStore && m.storeFocusIndex < len(m.storeInputs)-1 {
+				m.storeFocusIndex++
 			}
 		}
 	}
@@ -171,9 +254,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // HELPER: UPDATE INPUT FIELDS
 func (m *model) updateInputs(msg tea.Msg) tea.Cmd {
-	cmds := make([]tea.Cmd, len(m.inputs))
-
+	var cmds []tea.Cmd
 	if m.screen == screenRegister {
+		cmds := make([]tea.Cmd, len(m.inputs))
+
 		for i := range m.inputs {
 			m.inputs[i].Cursor.Style = noStyle
 
@@ -190,7 +274,27 @@ func (m *model) updateInputs(msg tea.Msg) tea.Cmd {
 
 			m.inputs[i], cmds[i] = m.inputs[i].Update(msg)
 		}
+	} else if m.screen == screenStore {
+		cmds = make([]tea.Cmd, len(m.storeInputs))
+
+		for i := range m.storeInputs {
+			m.storeInputs[i].Cursor.Style = noStyle
+
+			if i == m.storeFocusIndex {
+				m.storeInputs[i].Cursor.Style = focusedStyle
+				m.storeInputs[i].TextStyle = focusedStyle
+				m.storeInputs[i].PromptStyle = focusedStyle
+				m.storeInputs[i].Focus()
+			} else {
+				m.storeInputs[i].Blur()
+				m.storeInputs[i].TextStyle = noStyle
+				m.storeInputs[i].PromptStyle = noStyle
+			}
+
+			m.storeInputs[i], cmds[i] = m.storeInputs[i].Update(msg)
+		}
 	}
+
 	return tea.Batch(cmds...)
 }
 
@@ -216,6 +320,14 @@ func (m model) View() string {
 
 		for i := range m.inputs {
 			s += m.inputs[i].View() + "\n"
+		}
+
+		s += "\n(Press ESC to Cancel, ENTER to Submit)\n"
+	} else if m.screen == screenStore {
+		s += lipgloss.NewStyle().Bold(true).MarginBottom(1).Render("STORE ENCRYPT NOTE") + "\n"
+
+		for i := range m.storeInputs {
+			s += m.storeInputs[i].View() + "\n"
 		}
 
 		s += "\n(Press ESC to Cancel, ENTER to Submit)\n"
