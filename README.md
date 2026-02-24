@@ -100,7 +100,7 @@ flowchart TD
 
 Reading a note prioritizes verification before decryption to prevent padding oracle attacks and expose tampering.
 
-```
+```mermaid
 flowchart TD
     subgraph Data Retrieval
         V[(vault.json)] --> IV[Stored IV]
