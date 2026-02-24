@@ -162,6 +162,29 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				case 2:
 					m.screen = screenRead
 					m.readInputs[0].Focus()
+				case 3:
+					vaultData, err := loadVault()
+
+					if err != nil || vaultData.Ciphertext == "" {
+						m.resultMsg = "Error: Vault is EMPTY!. Store a note first!"
+					} else {
+						tamperedText := []byte(vaultData.Ciphertext)
+
+						if tamperedText[0] == 'A' {
+							tamperedText[0] = 'B'
+						} else {
+							tamperedText[0] = 'A'
+						}
+
+						vaultData.Ciphertext = string(tamperedText)
+
+						if err := saveVault(vaultData); err != nil {
+							m.resultMsg = "Error saving tampered vault: " + err.Error()
+						} else {
+							m.resultMsg = "HEHE! DATA TAMPERED SUCCESSFULLY ;)\n\nA byte in the ciphertext was intentionally changed.\nTry using 'Read Note' to see if the Integrity Check catches it!\n\n(Press ENTER to Return to menu)"
+						}
+					}
+					m.screen = screenResult
 				case 5:
 					return m, tea.Quit
 				}
