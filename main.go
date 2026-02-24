@@ -106,7 +106,7 @@ func initialModel() model {
 	// SECRET NOTE
 	storeInputs[2] = textinput.New()
 	storeInputs[2].Placeholder = "Type your secret note here"
-	storeInputs[2].Prompt = "Note:"
+	storeInputs[2].Prompt = "Note: "
 	// storeInputs[2].CharLimit = 6
 
 	// READ NOTE FORM
@@ -293,7 +293,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.screen = screenResult
 					m.readInputs[0].SetValue("")
 					m.readInputs[1].SetValue("")
-					m.readInputs[2].SetValue("")
 					m.readFocusIndex = 0
 				} else {
 					m.readFocusIndex++
