@@ -16,7 +16,9 @@ A terminal-based secure drop vault for storing and retrieving encrypted notes. B
 ### Installation & Execution
 
 **1. Clone the repository and Navigate to the project directory**
+
 Open your terminal, clone this repository, and navigate to it:
+
 ```sh
 git clone https://github.com/abidmuin/secure-drop-vault.git && cd secure-drop-vault
 ```
